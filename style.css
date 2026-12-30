@@ -88,6 +88,7 @@ main { padding-bottom: 48px; }
 
 .transport { display: flex; gap: 8px; }
 .transport button { flex: 1; }
+.transport.small { flex-wrap: wrap; }
 .transport.small button { flex: 0 0 auto; }
 button {
   font: inherit;
