@@ -1,0 +1,146 @@
+<!DOCTYPE html>
+<html lang="ja">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>6本ベルトと720° ― なぜ2回転すると解けるのか</title>
+<meta name="description" content="立方体の6つの面に付いたベルトは、1回転（360°）では絡んだままなのに、2回転（720°）すると解ける。再生・逆再生・一時停止・スクラブで確かめられるインタラクティブな図。Diracのベルト・トリック。">
+<link rel="stylesheet" href="style.css">
+<link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 100 100'%3E%3Crect x='32' y='32' width='36' height='36' rx='4' fill='%23f5f0e1' stroke='%23555'/%3E%3Cpath d='M50 32V8M50 68v24M32 50H8M68 50h24' stroke='%232b50c8' stroke-width='7' stroke-linecap='round'/%3E%3C/svg%3E">
+</head>
+<body>
+<header>
+  <h1>6本ベルトと720°</h1>
+  <p class="subtitle">立方体の6つの面に1本ずつ付いたベルトは、なぜ「何回転しても絡まらない」のか</p>
+</header>
+
+<main>
+  <section class="lead">
+    <p><strong>まず結論。</strong>正確には「絡まらない」のではなく、<strong>1回転（360°）では絡んだまま解けず、2回転（720°）すると解ける</strong>、が正体です。回し続けても絡まりは増え続けず、奇数回転では絡み、偶数回転では解ける、を繰り返します。下の図で、進めたり戻したり止めたりしながら確かめてください。</p>
+  </section>
+
+  <section class="stage-wrap">
+    <div class="stage">
+      <canvas id="scene" role="img" aria-label="6本のベルトが付いた立方体の3D図。ドラッグで視点を回せます。"></canvas>
+      <div class="stage-hint">ドラッグ：視点を回す ／ ホイール：拡大縮小</div>
+      <div id="status" class="status" aria-live="polite"></div>
+    </div>
+
+    <aside class="panel">
+      <div class="readout">
+        <div class="theta-line"><span id="thetaValue">0°</span><span id="turnValue" class="turn-value">0回転</span></div>
+        <div class="readout-sub">
+          <span>立方体の向き：<strong id="orientationValue">0°</strong></span>
+          <span>ベルト：<strong id="beltState">まっすぐ</strong></span>
+        </div>
+      </div>
+
+      <div class="transport">
+        <button id="playReverse" type="button" title="逆再生">⏪ 逆再生</button>
+        <button id="pause" type="button" title="一時停止（スペース）">⏸ 止める</button>
+        <button id="playForward" type="button" title="再生">▶ 再生</button>
+      </div>
+      <div class="transport small">
+        <button type="button" data-step="-10">−10°</button>
+        <button type="button" data-step="-1">−1°</button>
+        <button type="button" data-step="1">＋1°</button>
+        <button type="button" data-step="10">＋10°</button>
+        <label class="speed">速さ
+          <select id="speed">
+            <option value="0.25">0.25×</option>
+            <option value="0.5">0.5×</option>
+            <option value="1" selected>1×</option>
+            <option value="2">2×</option>
+            <option value="4">4×</option>
+          </select>
+        </label>
+      </div>
+
+      <label class="slider-label" for="thetaSlider">回転角 θ（ドラッグで自由に行き来できます）</label>
+      <input id="thetaSlider" type="range" min="-1440" max="1440" step="1" value="0">
+      <div class="ticks" aria-hidden="true">
+        <span>−1440°</span><span>−720°</span><span>0°</span><span>720°</span><span>1440°</span>
+      </div>
+      <div class="jumps">
+        <button type="button" data-jump="0">0°</button>
+        <button type="button" data-jump="180">180°</button>
+        <button type="button" data-jump="360">360°</button>
+        <button type="button" data-jump="540">540°</button>
+        <button type="button" data-jump="720">720°</button>
+        <button type="button" data-jump="1080">1080°</button>
+        <button type="button" data-jump="1440">1440°</button>
+      </div>
+
+      <fieldset class="mode">
+        <legend>ベルトの描き方</legend>
+        <label><input type="radio" name="mode" value="auto" checked>
+          <span><strong>解きながら回す</strong>（動画に近い描き方。2回転目でベルトがほどけていく）</span></label>
+        <label><input type="radio" name="mode" value="naive">
+          <span><strong>ただ巻き付ける</strong>（720°では二重巻きになる。そこから解けるか試せる）</span></label>
+      </fieldset>
+
+      <div id="untangleBox" class="untangle" hidden>
+        <button id="untangleButton" type="button">立方体を固定したまま解く</button>
+        <label class="slider-label" for="untangleSlider">解く操作の進み具合</label>
+        <input id="untangleSlider" type="range" min="0" max="100" step="1" value="0">
+        <p id="untangleNote" class="note"></p>
+      </div>
+
+      <div class="dial-wrap">
+        <canvas id="dial" width="150" height="150" role="img" aria-label="隠れたラベル q の針。θの半分の角度で回り、360度で反対側、720度で元に戻ります。"></canvas>
+        <div class="dial-text">
+          <p><strong>隠れたラベル q</strong></p>
+          <p>針は θ の<strong>半分の角度</strong>で回ります。θ＝360°で針は反対側（−1）、θ＝720°でやっと元（＋1）に戻ります。ベルトが覚えているのは、この針の向きです。</p>
+          <p class="q-value">q = <span id="qValue">1.00</span></p>
+        </div>
+      </div>
+
+      <button id="resetView" type="button" class="ghost">視点を戻す</button>
+    </aside>
+  </section>
+
+  <section class="guide">
+    <h2>順番に見る（おすすめ）</h2>
+    <ol>
+      <li><button type="button" id="guide1">0°から360°まで回す</button>
+        立方体は元の向きに戻ります。でもベルトは絡んだままです。</li>
+      <li><button type="button" id="guide2">360°で止めて眺める</button>
+        視点をドラッグして裏側も見てください。どこをどう動かしても、この絡みは解けません（解くには立方体を回し戻すしかありません）。</li>
+      <li><button type="button" id="guide3">そのまま720°まで回す</button>
+        2回転目に入るとベルトがほどけ始め、720°で完全にまっすぐに戻ります。</li>
+    </ol>
+  </section>
+
+  <section class="explain">
+    <h2>なぜ360°では解けず、720°で解けるのか</h2>
+
+    <h3>1. 立方体の「向き」と、ベルトが覚えている「経路」は別もの</h3>
+    <p>立方体だけを見れば、360°回した状態と回していない状態は区別がつきません。ところがベルトの反対側は外部に固定されているので、ベルトは「立方体がどういう経路で回ってきたか」を形として残します。360°の経路の記録は、ベルトをいくら周囲で動かしても消せません。720°の経路の記録は消せます。ベルトが数えているのは回転数そのものではなく、<strong>奇数回か偶数回か、という1ビットだけ</strong>です。だから何回転しても、絡まりは「奇数回転ぶん」より増えません。</p>
+
+    <h3>2. 2回分の輪は「回して逃がせる」、1回分は残る</h3>
+    <p>「ただ巻き付ける」描き方で720°まで回すと、ベルトは二重に巻き付いて、360°のときよりひどく絡んで見えます。ところがこの二重の輪は、輪全体を立方体の周りに回すように動かすと逃がすことができ、立方体の向きを変えずにまっすぐにできます（上の「立方体を固定したまま解く」で試せます）。1回分の輪では同じ手が使えず、どこかに必ず1回分のねじれが残ります。厳密に言うと、これは回転全体の空間 SO(3) の中にあるループの性質で、数学では π₁(SO(3)) = ℤ/2 と書かれます。1回転のループは縮められず、2回転のループは縮められる、という意味です。</p>
+
+    <h3>3. 針が半分の角度で回ること（四元数）</h3>
+    <p>回転を表す数に四元数（クォータニオン）を使うと、θ回転は q = cos(θ/2) + sin(θ/2)·k と書けます。θが360°増えると q は符号が反転し、720°で元に戻ります。つまり同じ向きに q と −q の2つのラベルがあり、ベルトはそのどちらにいるかを示しています。右上の針はその q の向きです。電子などのスピン1/2の粒子も、状態が720°回転で元に戻る性質を持ちます。ベルトが電子に付いているわけではありませんが、「720°で元に戻るものが存在してもよい」ことを目で見せる装置が、このベルト・トリック（Diracのベルト・トリック）です。</p>
+
+    <h3>2つの描き方の違い</h3>
+    <p><strong>解きながら回す</strong>描き方では、回転の途中でベルトを周囲で動かし、解ける動かし方を選んでいます。2回転目でベルトが自然にほどけて見えるのはそのためです。<strong>ただ巻き付ける</strong>描き方ではベルトを動かさないので720°では二重巻きになりますが、その状態からでも解けることが、後からの「解く」操作で確認できます。どちらも同じ事実の別の見せ方です。大事なのは、360°の状態だけは、どちらの描き方でも・どう動かしても解けないことです。</p>
+
+    <h3>この図の簡略化</h3>
+    <ul>
+      <li>ベルトの長さは保存していません。形に合わせて伸び縮みさせて描いています（実物では長めのベルトをたるませて使うところです）。</li>
+      <li>立方体の中心は固定し、回転軸は縦軸（青いベルトの軸）に固定しています。固定板（南京錠の板）は動きません。</li>
+      <li>重力・摩擦・ベルト同士の当たりは考えていません。ベルトの裏面は暗い色、片側の縁は白い帯で描いて、ねじれが見えるようにしています。</li>
+    </ul>
+  </section>
+
+  <footer>
+    <p>きっかけの動画：<a href="https://x.com/zatsugakuinu/status/2138177178424766572" target="_blank" rel="noopener">「このベルト、絡まる？絡まらない？」</a>（冒頭の6本ベルトの場面を再現・解説したものです）</p>
+    <p>Dirac's belt trick / plate trick として知られる現象です。　<span class="version">v1.0.0</span></p>
+  </footer>
+</main>
+
+<script src="core.js"></script>
+<script src="app.js"></script>
+</body>
+</html>
