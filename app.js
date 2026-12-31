@@ -660,6 +660,8 @@
     applyCameraPreset();
     $('sceneCube').classList.remove('active');
     $('sceneTie').classList.add('active');
+    $('sceneCube').setAttribute('aria-pressed', 'false');
+    $('sceneTie').setAttribute('aria-pressed', 'true');
   }
   if (params.get('mode') === 'naive') {
     state.mode = 'naive';
