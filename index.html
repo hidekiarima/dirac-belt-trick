@@ -22,6 +22,10 @@
   <section class="stage-wrap">
     <div class="stage">
       <canvas id="scene" role="img" aria-label="6本のベルトが付いた立方体の3D図。ドラッグで視点を回せます。"></canvas>
+      <div class="scene-switch" role="group" aria-label="場面の切り替え">
+        <button id="sceneCube" type="button" class="active" aria-pressed="true">立方体＋6本ベルト</button>
+        <button id="sceneTie" type="button" aria-pressed="false">ネクタイ1本</button>
+      </div>
       <div class="stage-hint">ドラッグ：視点を回す ／ ホイール：拡大縮小</div>
       <div id="status" class="status" aria-live="polite"></div>
     </div>
@@ -30,8 +34,8 @@
       <div class="readout">
         <div class="theta-line"><span id="thetaValue">0°</span><span id="turnValue" class="turn-value">0回転</span></div>
         <div class="readout-sub">
-          <span>立方体の向き：<strong id="orientationValue">0°</strong></span>
-          <span>ベルト：<strong id="beltState">まっすぐ</strong></span>
+          <span><span id="orientationLabel">立方体の向き：</span><strong id="orientationValue">0°</strong></span>
+          <span><span id="beltLabel">ベルト：</span><strong id="beltState">まっすぐ</strong></span>
         </div>
       </div>
 
@@ -76,11 +80,11 @@
         <label><input type="radio" name="mode" value="auto" checked>
           <span><strong>解きながら回す</strong>（動画に近い描き方。2回転目でベルトがほどけていく）</span></label>
         <label><input type="radio" name="mode" value="naive">
-          <span><strong>ただ巻き付ける</strong>（720°では二重巻きになる。そこから解けるか試せる）</span></label>
+          <span><strong>ただ巻き付ける</strong>（ネクタイでは、ただひねる。720°では二重のねじれになるが、そこから解けるか試せる）</span></label>
       </fieldset>
 
       <div id="untangleBox" class="untangle" hidden>
-        <button id="untangleButton" type="button">立方体を固定したまま解く</button>
+        <button id="untangleButton" type="button">端の向きを固定したまま解く</button>
         <label class="slider-label" for="untangleSlider">解く操作の進み具合</label>
         <input id="untangleSlider" type="range" min="0" max="100" step="1" value="0">
         <p id="untangleNote" class="note"></p>
@@ -118,10 +122,14 @@
     <p>立方体だけを見れば、360°回した状態と回していない状態は区別がつきません。ところがベルトの反対側は外部に固定されているので、ベルトは「立方体がどういう経路で回ってきたか」を形として残します。360°の経路の記録は、ベルトをいくら周囲で動かしても消せません。720°の経路の記録は消せます。ベルトが数えているのは回転数そのものではなく、<strong>奇数回か偶数回か、という1ビットだけ</strong>です。だから何回転しても、絡まりは「奇数回転ぶん」より増えません。</p>
 
     <h3>2. 2回分の輪は「回して逃がせる」、1回分は残る</h3>
-    <p>「ただ巻き付ける」描き方で720°まで回すと、ベルトは二重に巻き付いて、360°のときよりひどく絡んで見えます。ところがこの二重の輪は、輪全体を立方体の周りに回すように動かすと逃がすことができ、立方体の向きを変えずにまっすぐにできます（上の「立方体を固定したまま解く」で試せます）。1回分の輪では同じ手が使えず、どこかに必ず1回分のねじれが残ります。厳密に言うと、これは回転全体の空間 SO(3) の中にあるループの性質で、数学では π₁(SO(3)) = ℤ/2 と書かれます。1回転のループは縮められず、2回転のループは縮められる、という意味です。</p>
+    <p>「ただ巻き付ける」描き方で720°まで回すと、ベルトは二重に巻き付いて、360°のときよりひどく絡んで見えます。ところがこの二重の輪は、輪全体を立方体の周りに回すように動かすと逃がすことができ、立方体の向きを変えずにまっすぐにできます（上の「端の向きを固定したまま解く」で試せます）。1回分の輪では同じ手が使えず、どこかに必ず1回分のねじれが残ります。厳密に言うと、これは回転全体の空間 SO(3) の中にあるループの性質で、数学では π₁(SO(3)) = ℤ/2 と書かれます。1回転のループは縮められず、2回転のループは縮められる、という意味です。</p>
 
     <h3>3. 針が半分の角度で回ること（四元数）</h3>
     <p>回転を表す数に四元数（クォータニオン）を使うと、θ回転は q = cos(θ/2) + sin(θ/2)·k と書けます。θが360°増えると q は符号が反転し、720°で元に戻ります。つまり同じ向きに q と −q の2つのラベルがあり、ベルトはそのどちらにいるかを示しています。右上の針はその q の向きです。電子などのスピン1/2の粒子も、状態が720°回転で元に戻る性質を持ちます。ベルトが電子に付いているわけではありませんが、「720°で元に戻るものが存在してもよい」ことを目で見せる装置が、このベルト・トリック（Diracのベルト・トリック）です。</p>
+
+    <h3>ネクタイ1本版</h3>
+    <p>同じことは、机の上のネクタイ1本でもできます。一方の端を本で押さえて固定し、剣先の向きを保ったまま長さ方向に360°ひねると、剣先は元の向きに戻るのに、1回分のねじれが残って取れません。同じ向きに720°ひねると二重のねじれになりますが、たるみを作って剣先をその周りにくぐらせると、ねじれが全部消えます。上の図の「ネクタイ1本」ボタンで切り替えられます（机の上の手順に近いのは「ただ巻き付ける」描き方で、「解きながら回す」描き方ではねじれが輪の形になってほどけていきます）。固定した端が南京錠の板、剣先の向きが立方体の面の向きに当たります。本質はベルト1本でもう全部入っていて、6本あるのは「物体全体の向きは戻っているのに、周囲とのつながり方は戻っていない」ことを見せるためです。</p>
+    <p><button type="button" id="tieGuide">ネクタイ1本で0°から720°まで見る</button></p>
 
     <h3>2つの描き方の違い</h3>
     <p><strong>解きながら回す</strong>描き方では、回転の途中でベルトを周囲で動かし、解ける動かし方を選んでいます。2回転目でベルトが自然にほどけて見えるのはそのためです。<strong>ただ巻き付ける</strong>描き方ではベルトを動かさないので720°では二重巻きになりますが、その状態からでも解けることが、後からの「解く」操作で確認できます。どちらも同じ事実の別の見せ方です。大事なのは、360°の状態だけは、どちらの描き方でも・どう動かしても解けないことです。</p>
@@ -136,7 +144,7 @@
 
   <footer>
     <p>きっかけの動画：<a href="https://x.com/zatsugakuinu/status/2138177178424766572" target="_blank" rel="noopener">「このベルト、絡まる？絡まらない？」</a>（冒頭の6本ベルトの場面を再現・解説したものです）</p>
-    <p>Dirac's belt trick / plate trick として知られる現象です。　<span class="version">v1.0.1</span></p>
+    <p>Dirac's belt trick / plate trick として知られる現象です。　<span class="version">v1.1.0</span></p>
   </footer>
 </main>
 

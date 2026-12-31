@@ -99,3 +99,45 @@ near(C.turnState(720).quatW, 1, 1e-12, 'quatW at 720');
 near(C.turnState(450).orientationDeg, 90, 1e-12, 'orientation at 450');
 
 console.log('all core tests passed');
+
+// --- necktie scene ---
+// Fixed end stays put, tip stays on the axis, in both modes.
+for (const mode of ['auto', 'naive']) {
+  for (let theta = -1440; theta <= 1440; theta += 15) {
+    vecNear(C.tieSample(0, theta, mode, 0).point,
+      [-C.TIE_HALF_LENGTH, 0, 0], 1e-9, `tie fixed end ${mode} ${theta}`);
+    vecNear(C.tieSample(1, theta, mode, 0).point,
+      [C.TIE_HALF_LENGTH, 0, 0], 1e-9, `tie tip ${mode} ${theta}`);
+  }
+}
+// Auto mode: straight at even turns, looped/twisted at odd turns.
+function tieDeviation(theta, mode, u) {
+  let worst = 0;
+  for (let i = 0; i <= 40; i++) {
+    const t = i / 40;
+    const x = -C.TIE_HALF_LENGTH + t * 2 * C.TIE_HALF_LENGTH;
+    const p = C.tieSample(t, theta, mode, u || 0).point;
+    worst = Math.max(worst, C.vLen(C.vSub(p, [x, 0, 0])));
+  }
+  return worst;
+}
+for (const theta of [0, 720, -720, 1440]) {
+  near(tieDeviation(theta, 'auto'), 0, 1e-9, `tie auto straight at ${theta}`);
+}
+for (const theta of [360, -360, 1080]) {
+  assert.ok(tieDeviation(theta, 'auto') > 0.5, `tie auto tangled at ${theta}`);
+}
+// Naive 720 is twisted (width direction winds twice) but untangles at u=1
+// with both ends fixed.
+near(tieDeviation(720, 'naive', 1), 0, 1e-9, 'tie untangled at u=1');
+for (let u = 0; u <= 1.0001; u += 0.1) {
+  vecNear(C.tieSample(0, 720, 'naive', u).point,
+    [-C.TIE_HALF_LENGTH, 0, 0], 1e-9, `tie untangle fixed u=${u}`);
+  vecNear(C.tieSample(1, 720, 'naive', u).point,
+    [C.TIE_HALF_LENGTH, 0, 0], 1e-9, `tie untangle tip u=${u}`);
+}
+// Tip frame at whole turns: orientation back to start, but the frame
+// quaternion is -1 at odd turns (the hidden label).
+near(C.frameQuaternionX(1, 360, 'auto', 0)[0], -1, 1e-12, 'tie tip q at 360');
+near(C.frameQuaternionX(1, 720, 'auto', 0)[0], 1, 1e-12, 'tie tip q at 720');
+console.log('necktie tests passed');

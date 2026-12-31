@@ -119,6 +119,48 @@ function frameQuaternion(t, thetaDeg, mode, untangleU) {
   return q;
 }
 
+/*
+ * Same frame construction with the twist axis along x instead of z,
+ * for the single-necktie scene: the tie lies along the x axis, one end
+ * fixed, the tip twisted by theta about the tie's own length. Component
+ * permutation [w, x, y, z] -> [w, z, y, x] maps the z-axis version onto
+ * the x-axis version (the sideways detour moves from i to k).
+ */
+function frameQuaternionX(t, thetaDeg, mode, untangleU) {
+  var q = frameQuaternion(t, thetaDeg, mode, untangleU);
+  return [q[0], q[3], q[2], q[1]];
+}
+
+var TIE_HALF_LENGTH = 2.15; // tie runs from x=-2.15 (fixed) to x=+2.15 (tip)
+
+function smoothstep(a, b, x) {
+  var s = clamp((x - a) / (b - a), 0, 1);
+  return s * s * (3 - 2 * s);
+}
+/* Half width of the tie at parameter t: narrow at the fixed end, wide
+ * blade near the tip, tapering to the point. */
+function tieHalfWidth(t) {
+  var base = 0.11 + 0.23 * smoothstep(0.1, 0.85, t);
+  return base * (1 - 0.94 * smoothstep(0.9, 1, t));
+}
+
+/*
+ * Centreline point and ribbon directions of the necktie at parameter t
+ * (0 = fixed end, 1 = tip). In the straight state the tie lies flat:
+ * length along x, width along y, face normal along z.
+ */
+function tieSample(t, thetaDeg, mode, untangleU) {
+  var x = -TIE_HALF_LENGTH + t * 2 * TIE_HALF_LENGTH;
+  var q = frameQuaternionX(t, thetaDeg, mode, untangleU);
+  return {
+    point: qRotate(q, [x, 0, 0]),
+    widthVec: qRotate(q, [0, 1, 0]),
+    normalVec: qRotate(q, [0, 0, 1]),
+    halfWidth: tieHalfWidth(t),
+    q: q
+  };
+}
+
 /* The six belts. dir = face direction, widthDir = ribbon width direction
  * in the straight (theta = 0) state, color per axis like the video. */
 var BELTS = [
@@ -185,7 +227,11 @@ var BeltCore = {
   qAngleBetween: qAngleBetween,
   cubeQuaternion: cubeQuaternion,
   frameQuaternion: frameQuaternion,
+  frameQuaternionX: frameQuaternionX,
   beltSample: beltSample,
+  TIE_HALF_LENGTH: TIE_HALF_LENGTH,
+  tieHalfWidth: tieHalfWidth,
+  tieSample: tieSample,
   turnState: turnState
 };
 

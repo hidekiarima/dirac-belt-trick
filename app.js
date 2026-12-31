@@ -4,7 +4,8 @@
   var $ = function (id) { return document.getElementById(id); };
 
   var state = {
-    theta: 0,          // cube rotation angle, degrees, -1440..1440
+    scene: 'cube',     // 'cube' (six belts) | 'tie' (single necktie)
+    theta: 0,          // rotation / twist angle, degrees, -1440..1440
     mode: 'auto',      // 'auto' | 'naive'
     untangleU: 0,      // naive-mode untangling progress 0..1
     playing: null,     // {kind:'theta', dir, target} | {kind:'untangle'}
@@ -194,10 +195,98 @@
     return polys;
   }
 
+  /* Single-necktie scene: tie flat on a table, left end under a book,
+   * tip twisted by theta about the tie's own length. */
+  function buildTiePolygons(basis) {
+    var polys = [];
+    function addPoly(points3d, fill, stroke, lineWidth) {
+      var pts = points3d.map(function (p) { return project(p, basis); });
+      var depth = 0;
+      pts.forEach(function (p) { depth += p.depth; });
+      polys.push({
+        pts: pts, depth: depth / pts.length,
+        fill: fill, stroke: stroke || null, lineWidth: lineWidth || 1
+      });
+    }
+    function lightFactor(normal) {
+      return 0.8 + 0.32 * Math.max(0, C.vDot(normal, LIGHT));
+    }
+
+    var theta = state.theta, mode = state.mode, u = state.untangleU;
+    var SEG = 120;
+    var samples = [];
+    for (var i = 0; i <= SEG; i++) {
+      samples.push(C.tieSample(i / SEG, theta, mode, u));
+    }
+    var strips = [[-1, -0.34], [-0.34, 0.34], [0.34, 1]];
+    for (var j = 0; j < SEG; j++) {
+      var a = samples[j], b = samples[j + 1];
+      var t = j / SEG;
+      var facing = C.vDot(a.normalVec, basis.camDir) >= 0;
+      var effNormal = facing ? a.normalVec : C.vScale(a.normalVec, -1);
+      var lf = lightFactor(effNormal);
+      for (var sIdx = 0; sIdx < strips.length; sIdx++) {
+        var f0 = strips[sIdx][0], f1 = strips[sIdx][1];
+        var quad = [
+          C.vAdd(a.point, C.vScale(a.widthVec, a.halfWidth * f0)),
+          C.vAdd(a.point, C.vScale(a.widthVec, a.halfWidth * f1)),
+          C.vAdd(b.point, C.vScale(b.widthVec, b.halfWidth * f1)),
+          C.vAdd(b.point, C.vScale(b.widthVec, b.halfWidth * f0))
+        ];
+        var phase = t * 7 + sIdx * 0.45;
+        var isStripe = (phase - Math.floor(phase)) < 0.32;
+        var base = isStripe ? '#d9a441' : '#274690';
+        var fill = facing
+          ? shade(base, lf)
+          : desaturate(base, 0.5, 0.5 * lf);
+        addPoly(quad, fill, 'rgba(20,28,45,0.15)', 0.5);
+      }
+    }
+
+    /* book holding the fixed end down */
+    var bx = [-2.68, -1.94], by = [-0.46, 0.46], bz = [-0.06, 0.24];
+    var bookFaces = [
+      { pts: [[bx[0], by[0], bz[1]], [bx[1], by[0], bz[1]],
+              [bx[1], by[1], bz[1]], [bx[0], by[1], bz[1]]],
+        n: [0, 0, 1], c: '#8a5a3b' },
+      { pts: [[bx[0], by[0], bz[0]], [bx[1], by[0], bz[0]],
+              [bx[1], by[0], bz[1]], [bx[0], by[0], bz[1]]],
+        n: [0, -1, 0], c: '#f0e6d2' },
+      { pts: [[bx[1], by[0], bz[0]], [bx[1], by[1], bz[0]],
+              [bx[1], by[1], bz[1]], [bx[1], by[0], bz[1]]],
+        n: [1, 0, 0], c: '#e4d7bd' },
+      { pts: [[bx[0], by[1], bz[0]], [bx[0], by[0], bz[0]],
+              [bx[0], by[0], bz[1]], [bx[0], by[1], bz[1]]],
+        n: [-1, 0, 0], c: '#75502f' },
+      { pts: [[bx[1], by[1], bz[0]], [bx[0], by[1], bz[0]],
+              [bx[0], by[1], bz[1]], [bx[1], by[1], bz[1]]],
+        n: [0, 1, 0], c: '#e4d7bd' }
+    ];
+    bookFaces.forEach(function (face) {
+      addPoly(face.pts, shade(face.c, lightFactor(face.n)),
+        'rgba(60,45,30,0.4)', 1);
+    });
+
+    /* ring around the tip, showing the held orientation */
+    var tip = samples[SEG];
+    var ring = [];
+    for (var k = 0; k < 20; k++) {
+      var ang = k / 20 * Math.PI * 2;
+      ring.push(C.vAdd(tip.point, C.vAdd(
+        C.vScale(tip.widthVec, Math.cos(ang) * 0.44),
+        C.vScale(tip.normalVec, Math.sin(ang) * 0.44))));
+    }
+    addPoly(ring, 'rgba(255,255,255,0.12)', 'rgba(29,39,51,0.7)', 2);
+
+    polys.sort(function (p, q) { return p.depth - q.depth; });
+    return polys;
+  }
+
   function drawScene() {
     var basis = cameraBasis();
     ctx.clearRect(0, 0, view.w, view.h);
-    var polys = buildPolygons(basis);
+    var polys = state.scene === 'tie'
+      ? buildTiePolygons(basis) : buildPolygons(basis);
     polys.forEach(function (poly) {
       ctx.beginPath();
       poly.pts.forEach(function (p, i) {
@@ -212,6 +301,21 @@
         ctx.stroke();
       }
     });
+    if (state.scene === 'tie') {
+      ctx.font = 'bold 14px sans-serif';
+      ctx.textAlign = 'center';
+      [['固定（本で押さえる）', [-2.36, 0, 0.55]],
+       ['剣先（向きを保ってひねる）', [C.TIE_HALF_LENGTH, 0, 0.62]]]
+        .forEach(function (label) {
+          var lp = project(label[1], basis);
+          ctx.lineWidth = 4;
+          ctx.strokeStyle = 'rgba(255,255,255,0.85)';
+          ctx.strokeText(label[0], lp.x, lp.y);
+          ctx.fillStyle = '#33404f';
+          ctx.fillText(label[0], lp.x, lp.y);
+        });
+      return;
+    }
     /* marker on one cube corner, to follow the rotation */
     var cubeQ = C.cubeQuaternion(state.theta);
     var cornerBody = [C.CUBE_HALF, -C.CUBE_HALF, C.CUBE_HALF];
@@ -284,30 +388,44 @@
       (Math.round(turns * 100) / 100).toString().replace('-', '−') + '回転';
     $('orientationValue').textContent = fmtDeg(s.orientationDeg);
 
+    var isTie = state.scene === 'tie';
+    var obj = isTie ? '剣先' : '立方体';
+    var noun = isTie ? 'ネクタイ' : 'ベルト';
+    var verb = isTie ? 'ひねって' : '回して';
+    $('orientationLabel').textContent = obj + 'の向き：';
+    $('beltLabel').textContent = noun + '：';
+
     var beltState, status;
     if (state.mode === 'naive' && state.untangleU > 0) {
       beltState = state.untangleU >= 1 ? '解けた' : '解いている途中';
-      status = '立方体の向きは固定したまま、ベルトの輪を回して逃がしています（' +
+      status = obj + 'の向きは固定したまま、' + noun + 'の輪を回して逃がしています（' +
         Math.round(state.untangleU * 100) + '%）。';
     } else if (s.atWholeTurn && s.nearestTurn === 0) {
       beltState = 'まっすぐ';
-      status = 'まっすぐな初期状態です。再生して360°まで回してみてください。';
+      status = 'まっすぐな初期状態です。再生して360°まで' + verb + 'みてください。';
     } else if (s.atWholeTurn && s.oddTurn) {
-      beltState = '絡んだまま（解けない）';
-      status = '立方体は元の向きに戻りました。でもベルトは絡んだままです（奇数回転）。' +
-        'ここではどう動かしても解けません。そのまま720°まで回すと解けます。';
+      beltState = isTie ? 'ねじれたまま（解けない）' : '絡んだまま（解けない）';
+      status = obj + 'は元の向きに戻りました。でも' + noun +
+        (isTie ? 'には1回分のねじれが残っています' : 'は絡んだままです') +
+        '（奇数回転）。ここではどう動かしても解けません。そのまま720°まで' +
+        verb + 'みてください。';
     } else if (s.atWholeTurn) {
       if (state.mode === 'auto') {
         beltState = 'まっすぐ（解けた）';
-        status = '偶数回転でベルトも完全に元通りです。回し続けても、絡みは奇数回転ぶんより増えません。';
+        status = '偶数回転で' + noun + 'も完全に元通りです。' +
+          (isTie ? 'ひねり続けても' : '回し続けても') +
+          '、ねじれは奇数回転ぶんより増えません。';
       } else {
-        beltState = '二重巻き（でも解ける）';
-        status = '立方体は元通り、ベルトは二重巻きです。でもこの巻き方は、立方体を固定したまま解けます。「解く」を押してみてください。';
+        beltState = isTie ? '二重のねじれ（でも解ける）' : '二重巻き（でも解ける）';
+        status = obj + 'は元通り、' + noun + 'は' +
+          (isTie ? '二重にねじれています' : '二重巻きです') +
+          '。でもこの状態は、' + obj + 'の向きを固定したまま解けます。「解く」を押してみてください。';
       }
     } else {
       beltState = '途中の形';
-      status = '回転中… 立方体の向きは ' + fmtDeg(s.orientationDeg) +
-        '、ベルトは途中の形です。360°と720°で止めて見比べてください。';
+      status = (isTie ? 'ひねっている途中… ' : '回転中… ') + obj + 'の向きは ' +
+        fmtDeg(s.orientationDeg) + '、' + noun +
+        'は途中の形です。360°と720°で止めて見比べてください。';
     }
     $('beltState').textContent = beltState;
     $('status').textContent = status;
@@ -321,7 +439,7 @@
       $('untangleSlider').disabled = !canUntangle;
       $('untangleSlider').value = Math.round(state.untangleU * 100);
       $('untangleNote').textContent = canUntangle
-        ? '偶数回転の二重巻きは、立方体を回し戻さなくても解けます。'
+        ? '偶数回転の二重のねじれは、' + obj + 'を回し戻さなくても解けます。'
         : (s.atWholeTurn && s.oddTurn
           ? '奇数回転の絡みは解けません。解く操作は、偶数回転（720°など）でだけ使えます。'
           : '720°などの偶数回転まで回すと、ここで解く操作を試せます。');
@@ -439,15 +557,18 @@
     render();
   });
   $('guide1').addEventListener('click', function () {
+    if (state.scene !== 'cube') setScene('cube');
     setModeAuto();
     setTheta(0, true);
     playTo(360);
   });
   $('guide2').addEventListener('click', function () {
+    if (state.scene !== 'cube') setScene('cube');
     setModeAuto();
     setTheta(360);
   });
   $('guide3').addEventListener('click', function () {
+    if (state.scene !== 'cube') setScene('cube');
     setModeAuto();
     if (state.theta >= 720 || state.theta < 0) setTheta(360, true);
     playTo(720);
@@ -459,8 +580,39 @@
       document.querySelector('input[name="mode"][value="auto"]').checked = true;
     }
   }
+  var CAMERA_PRESETS = {
+    cube: { az: 0.49, el: 0.42, zoom: 1 },
+    tie: { az: 0.3, el: 0.48, zoom: 1.3 }
+  };
+  function applyCameraPreset() {
+    var preset = CAMERA_PRESETS[state.scene];
+    state.az = preset.az; state.el = preset.el; state.zoom = preset.zoom;
+  }
+  function setScene(scene) {
+    state.scene = scene;
+    state.untangleU = 0;
+    pause();
+    applyCameraPreset();
+    $('sceneCube').classList.toggle('active', scene === 'cube');
+    $('sceneTie').classList.toggle('active', scene === 'tie');
+    $('sceneCube').setAttribute('aria-pressed', scene === 'cube');
+    $('sceneTie').setAttribute('aria-pressed', scene === 'tie');
+    resize(); render();
+  }
+  $('sceneCube').addEventListener('click', function () { setScene('cube'); });
+  $('sceneTie').addEventListener('click', function () { setScene('tie'); });
+  var tieGuide = $('tieGuide');
+  if (tieGuide) {
+    tieGuide.addEventListener('click', function () {
+      setScene('tie');
+      setModeAuto();
+      setTheta(0, true);
+      playTo(720);
+      canvas.scrollIntoView({ behavior: 'smooth', block: 'center' });
+    });
+  }
   $('resetView').addEventListener('click', function () {
-    state.az = 0.49; state.el = 0.42; state.zoom = 1;
+    applyCameraPreset();
     resize(); render();
   });
 
@@ -501,8 +653,14 @@
 
   window.addEventListener('resize', function () { resize(); render(); });
 
-  /* Allow deep links like ?theta=360&mode=naive for checking / sharing. */
+  /* Allow deep links like ?scene=tie&theta=360&mode=naive. */
   var params = new URLSearchParams(window.location.search);
+  if (params.get('scene') === 'tie') {
+    state.scene = 'tie';
+    applyCameraPreset();
+    $('sceneCube').classList.remove('active');
+    $('sceneTie').classList.add('active');
+  }
   if (params.get('mode') === 'naive') {
     state.mode = 'naive';
     document.querySelector('input[name="mode"][value="naive"]').checked = true;
